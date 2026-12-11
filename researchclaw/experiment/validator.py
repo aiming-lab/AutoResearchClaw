@@ -8,6 +8,8 @@ enabling automated repair via LLM re-generation.
 from __future__ import annotations
 
 import ast
+import builtins
+import symtable
 import sys
 from dataclasses import dataclass, field
 from typing import Any
@@ -1105,7 +1107,82 @@ def check_undefined_calls(code: str, fname: str = "main.py") -> list[str]:
                         f"Either define the function or remove the call."
                     )
 
+    # Non-call references (e.g. ``{"a": Condition1}``) to names that are
+    # never bound anywhere in the module also raise NameError at runtime.
+    undefined = _undefined_global_names(code)
+    if undefined:
+        call_funcs = {
+            id(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)
+        }
+        reported: set[str] = set()
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Name)
+                and isinstance(node.ctx, ast.Load)
+                and node.id in undefined
+                and node.id not in reported
+                and id(node) not in call_funcs
+            ):
+                reported.add(node.id)
+                warnings.append(
+                    f"[{fname}:{node.lineno}] Reference to undefined name "
+                    f"'{node.id}' — this will raise NameError at runtime. "
+                    f"Define or import it before use."
+                )
+
     return warnings
+
+
+_MODULE_DUNDERS = frozenset({
+    "__name__", "__file__", "__doc__", "__spec__", "__loader__",
+    "__package__", "__builtins__", "__annotations__", "__cached__",
+    "__path__", "__dict__",
+})
+
+
+def _undefined_global_names(code: str) -> set[str]:
+    """Return global names that are read somewhere but never bound.
+
+    Uses :mod:`symtable` so every binding form (comprehensions, lambdas,
+    ``global`` statements, ``match`` captures, ...) is resolved the same way
+    the compiler does.  Returns an empty set when the module uses
+    ``from x import *`` because its bindings cannot be known statically.
+    """
+    try:
+        table = symtable.symtable(code, "<experiment>", "exec")
+    except (SyntaxError, ValueError):
+        return set()
+    if any(
+        isinstance(node, ast.ImportFrom)
+        and any(alias.name == "*" for alias in node.names)
+        for node in ast.walk(ast.parse(code))
+    ):
+        return set()
+
+    bound: set[str] = set()
+    referenced: set[str] = set()
+    for sym in table.get_symbols():
+        if sym.is_assigned() or sym.is_imported():
+            bound.add(sym.get_name())
+        if sym.is_referenced():
+            referenced.add(sym.get_name())
+
+    stack = list(table.get_children())
+    while stack:
+        child = stack.pop()
+        stack.extend(child.get_children())
+        for sym in child.get_symbols():
+            if not sym.is_global():
+                continue
+            if sym.is_declared_global() and (sym.is_assigned() or sym.is_imported()):
+                bound.add(sym.get_name())
+            if sym.is_referenced():
+                referenced.add(sym.get_name())
+
+    return {
+        name for name in referenced - bound
+        if not hasattr(builtins, name) and name not in _MODULE_DUNDERS
+    }
 
 
 def check_filename_collisions(files: dict[str, str]) -> list[str]:
