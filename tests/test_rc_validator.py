@@ -10,6 +10,7 @@ from researchclaw.experiment.validator import (
     CodeValidation,
     ValidationIssue,
     auto_fix_unbound_locals,
+    check_undefined_calls,
     check_filename_collisions,
     extract_imports,
     format_issues_for_llm,
@@ -438,3 +439,50 @@ def test_auto_fix_still_seeds_genuine_if_only_var():
     fixed, n = auto_fix_unbound_locals(code)
     assert n >= 1
     assert "result = None" in fixed
+
+
+def test_undefined_names_flags_non_call_references():
+    """Issue #342: a truncated main.py referencing undefined classes."""
+    code = (
+        "conditions = {\n"
+        "    'Condition1': Condition1,\n"
+        "    'Condition2': Condition2,\n"
+        "}\n"
+    )
+    warnings = check_undefined_calls(code)
+    assert len(warnings) == 2
+    assert "'Condition1'" in warnings[0] and "NameError" in warnings[0]
+    assert "'Condition2'" in warnings[1]
+
+
+def test_undefined_names_ignores_names_bound_anywhere_in_module():
+    code = (
+        "import numpy as np\n"
+        "try:\n"
+        "    import torch\n"
+        "except ImportError:\n"
+        "    torch = None\n"
+        "def setup():\n"
+        "    global STATE\n"
+        "    STATE = 1\n"
+        "def report():\n"
+        "    return STATE, LATE, __name__, len([x for x in range(3)])\n"
+        "class Model:\n"
+        "    scale = np.pi\n"
+        "square = lambda v: v * v\n"
+        "match square(2):\n"
+        "    case int(n):\n"
+        "        print(n, torch, Model)\n"
+        "LATE = 2\n"
+    )
+    assert check_undefined_calls(code) == []
+
+
+def test_undefined_names_skipped_for_star_imports():
+    assert check_undefined_calls("from math import *\nprint(pi)\n") == []
+
+
+def test_undefined_name_called_is_reported_once():
+    warnings = check_undefined_calls("result = run_experiment()\n")
+    assert len(warnings) == 1
+    assert "Call to undefined function 'run_experiment()'" in warnings[0]
