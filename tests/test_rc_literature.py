@@ -411,6 +411,36 @@ class TestDeduplication:
         assert len(result) == 1
         assert result[0].citation_count == 10
 
+    def test_dedup_uses_identifiers_from_dropped_duplicate(self) -> None:
+        arxiv_only = _make_paper(
+            paper_id="arxiv-1", doi="", citation_count=0, source="arxiv"
+        )
+        s2_with_doi = _make_paper(paper_id="s2-1", citation_count=0)
+        doi_only = _make_paper(
+            paper_id="openalex-1",
+            arxiv_id="",
+            title="Attention Is All You Need (NeurIPS 2017)",
+            citation_count=0,
+            source="openalex",
+        )
+        result = _deduplicate([arxiv_only, s2_with_doi, doi_only])
+        assert [p.paper_id for p in result] == ["arxiv-1"]
+
+    def test_dedup_keeps_identifiers_of_replaced_entry(self) -> None:
+        s2_with_both = _make_paper(paper_id="s2-1", citation_count=10)
+        doi_only = _make_paper(
+            paper_id="openalex-1", arxiv_id="", citation_count=50, source="openalex"
+        )
+        arxiv_only = _make_paper(
+            paper_id="arxiv-1",
+            doi="",
+            title="Attention is all you need [preprint]",
+            citation_count=0,
+            source="arxiv",
+        )
+        result = _deduplicate([s2_with_both, doi_only, arxiv_only])
+        assert [p.paper_id for p in result] == ["openalex-1"]
+
     def test_dedup_no_duplicates(self) -> None:
         p1 = _make_paper(paper_id="s2-1", title="Paper A", doi="10.1/a", arxiv_id="1111.11111")
         p2 = _make_paper(paper_id="s2-2", title="Paper B", doi="10.1/b", arxiv_id="2222.22222")

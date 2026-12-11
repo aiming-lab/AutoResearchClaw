@@ -314,25 +314,27 @@ def _deduplicate(papers: list[Paper]) -> list[Paper]:
         if norm:
             seen_title[norm] = idx
 
+    def _register_aliases(p: Paper, idx: int) -> None:
+        """Map any identifiers of duplicate *p* not yet indexed to *idx*.
+
+        A duplicate may carry identifiers the kept entry lacks (e.g. an
+        arXiv-only record matched by a Semantic Scholar record that also has
+        a DOI).  Indexing them lets later copies that share only those
+        identifiers be recognised as the same work.
+        """
+        if p.doi:
+            seen_doi.setdefault(p.doi.lower().strip(), idx)
+        if p.arxiv_id:
+            seen_arxiv.setdefault(p.arxiv_id.strip(), idx)
+        norm = _normalise_title(p.title)
+        if norm:
+            seen_title.setdefault(norm, idx)
+
     def _replace_at(old: Paper, new: Paper, idx: int) -> None:
-        """Replace paper at *idx* and clean up stale index entries."""
-        # Remove old identifiers that the new paper does NOT share
-        if old.doi:
-            old_doi = old.doi.lower().strip()
-            new_doi = new.doi.lower().strip() if new.doi else ""
-            if old_doi != new_doi and seen_doi.get(old_doi) == idx:
-                del seen_doi[old_doi]
-        if old.arxiv_id:
-            old_ax = old.arxiv_id.strip()
-            new_ax = new.arxiv_id.strip() if new.arxiv_id else ""
-            if old_ax != new_ax and seen_arxiv.get(old_ax) == idx:
-                del seen_arxiv[old_ax]
-        old_norm = _normalise_title(old.title)
-        new_norm = _normalise_title(new.title)
-        if old_norm and old_norm != new_norm and seen_title.get(old_norm) == idx:
-            del seen_title[old_norm]
+        """Replace paper at *idx*, keeping *old*'s identifiers as aliases."""
         result[idx] = new
         _update_indices(new, idx)
+        _register_aliases(old, idx)
 
     for paper in papers:
         is_dup = False
@@ -344,6 +346,8 @@ def _deduplicate(papers: list[Paper]) -> list[Paper]:
                 idx = seen_doi[doi_key]
                 if paper.citation_count > result[idx].citation_count:
                     _replace_at(result[idx], paper, idx)
+                else:
+                    _register_aliases(paper, idx)
                 is_dup = True
 
         # Check arXiv ID
@@ -353,6 +357,8 @@ def _deduplicate(papers: list[Paper]) -> list[Paper]:
                 idx = seen_arxiv[ax_key]
                 if paper.citation_count > result[idx].citation_count:
                     _replace_at(result[idx], paper, idx)
+                else:
+                    _register_aliases(paper, idx)
                 is_dup = True
 
         # Check fuzzy title
@@ -362,6 +368,8 @@ def _deduplicate(papers: list[Paper]) -> list[Paper]:
                 idx = seen_title[norm]
                 if paper.citation_count > result[idx].citation_count:
                     _replace_at(result[idx], paper, idx)
+                else:
+                    _register_aliases(paper, idx)
                 is_dup = True
 
         if is_dup:
