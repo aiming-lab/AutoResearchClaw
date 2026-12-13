@@ -1,0 +1,132 @@
+# Domain profile: geoscience prospectivity modelling.
+#
+# Derived from two published measurements rather than from a domain taxonomy:
+#   doi:10.5281/zenodo.25000642  three holdouts on a British Columbia geochemical survey
+#   doi:10.5281/zenodo.25040929  a controlled experiment on what inflates a spatial split
+#
+# The point of this profile is one number. A random split on spatially autocorrelated data reports
+# skill the model does not have: on 48,980 stream-sediment samples it reports 0.931 where blocked
+# folds give 0.881 and a 25 km deposit buffer gives 0.856. Everything below exists to stop the
+# pipeline from producing the first number and calling it a result.
+
+domain_id: geoscience_prospectivity
+display_name: Geoscience Prospectivity Modelling
+parent_domain: geoscience
+
+# --- Deployment defaults ---------------------------------------------------
+preferred_experiment_mode: docker
+preferred_project_mode: semi-auto          # the gates matter here; see evaluation_protocol
+preferred_target_conference: ""
+default_time_budget_sec: 3600
+default_max_iterations: 4
+default_metric_key: blocked_auc
+default_metric_direction: maximize
+gpu_required: false
+pip_packages:
+  - numpy
+  - scipy
+  - pandas
+  - scikit-learn
+  - matplotlib
+
+# --- Domain characterization ------------------------------------------------
+experiment_paradigm: comparison
+
+condition_terminology:
+  baseline: random k-fold cross-validation
+  proposed: spatial block cross-validation
+  variant: block size, buffer radius, label distance threshold
+  input: public geochemical or geophysical survey
+  metric: blocked AUC, top-10% capture, lift over base rate
+
+typical_file_structure:
+  data.py: "Load and filter the survey; the label rule lives here and nowhere else"
+  features.py: "Element selection, ratios, detection-limit handling"
+  validate.py: "The three holdouts: random, blocked, buffer-withheld"
+  diagnose.py: "Out-of-fold residual, cell aggregation, variogram, range in km"
+  main.py: "Entry point: load → fit → three holdouts → report all three"
+
+entry_point: main.py
+
+core_libraries:
+  - numpy
+  - scipy
+  - pandas
+  - scikit-learn
+
+metric_types:
+  - scalar
+  - capture_rate
+
+standard_baselines:
+  - "random 5-fold cross-validation (the number to distrust)"
+  - "1-degree grouped folds on the same model"
+
+evaluation_protocol: |
+  Three holdouts, one model, one feature set, reported together:
+
+    1. random 5-fold            the number a paper prints; treat as an upper bound
+    2. grouped folds on blocks  contiguous ground held out; this is what to plan on
+    3. buffer-withheld          every training sample within 25 km of a known deposit removed,
+                                evaluated on the withheld deposits; this is deployment
+
+  Report all three with their sample sizes and Wilson intervals. The gap between 1 and 2 is the
+  artefact. The gap between 2 and 3 is how much of the apparent skill lives in the geochemical halo
+  around known deposits.
+
+paper_keywords:
+  - mineral prospectivity
+  - spatial cross-validation
+  - data leakage
+  - geochemical survey
+  - mineral exploration
+
+# --- Prompt guidance (appended to stages 7-14 when this profile is detected) ---
+compute_budget_guidance: |
+  A survey of 50,000 samples with 80 features fits in memory and trains a gradient-boosted model in
+  under a minute. The expensive part is not fitting, it is the three holdouts and the variogram. Do
+  not economise on the holdouts.
+
+dataset_guidance: |
+  Use public data with no account:
+    British Columbia RGS stream sediment, via the provincial open data portal
+    PANGAEA marine sediment geochemistry, which carries a DOI per dataset
+    USGS NGS and MRDS for a second region
+  Every compilation of this kind contains unit errors that no metadata field reveals. Log every
+  correction with its factor and make it reversible.
+
+hp_reporting_guidance: |
+  Report the block size in degrees and in kilometres, the label distance thresholds (for example
+  positive within 2 km, negative beyond 10 km, discarded between), and the model's hyperparameters.
+  A blocked score without its block size is not a result.
+
+code_generation_hints: |
+  Never validate a spatially autocorrelated model with a random split alone.
+
+  Do not fit a variogram to raw probability residuals. A probability residual from a binary label
+  carries irreducible variance near 0.25 that is independent between samples and swamps the spatial
+  signal; the fit returns the lower bound of the search range every time. Aggregate the residual
+  within spatial cells first, then fit.
+
+  Do not correct a suspect column toward average crust. That pulls the data toward the reference the
+  analysis is testing against and suppresses the enrichment being looked for. Correct by a power of
+  ten when the median is implausible, and log the factor.
+
+  Do not charge-balance an Fe3+ estimate on a fixed oxygen basis. FeO and Fe2O3 are each internally
+  charge-neutral, so nothing moves; the constraint is degenerate. Use a cation-total constraint.
+
+  Report the locatability index with a warning or not at all. It depends on the grid used to define
+  a position: on one feature set, changing only the binning moved it from 1.76 to 3.72 times chance.
+
+result_analysis_hints: |
+  A random-versus-blocked gap is not a finding on its own. Report the block size that produced it
+  and the spatial range of the model's residual in kilometres; those two numbers are what explain it.
+
+  The mechanism transfers to real data and the magnitudes do not. A controlled experiment predicts
+  an inflation the real survey does not show at the same settings. Say so rather than tuning until
+  the prediction matches.
+
+  When comparing arms that differ in a data-cleaning rule, check whether they also differ in
+  population. Correcting unit errors and discarding suspect datasets give 4.9% and 2.6% on the same
+  question, but the second also loses 87 datasets and 25% of the eligible samples; the comparison
+  mixes the rule with the sample.

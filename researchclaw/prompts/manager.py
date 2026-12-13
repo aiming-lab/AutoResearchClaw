@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 # Domain identifiers accepted by ``PromptManager`` / ``_load_bank``.
-SUPPORTED_DOMAINS = ("ml", "hep_ph", "biology_metabolic")
+SUPPORTED_DOMAINS = ("ml", "hep_ph", "biology_metabolic", "geoscience")
 
 
 # ---------------------------------------------------------------------------
@@ -86,6 +86,8 @@ def _load_bank(domain: str) -> tuple[
         from researchclaw.prompts import hep as _bank
     elif domain == "biology_metabolic":
         from researchclaw.prompts import biology as _bank
+    elif domain == "geoscience":
+        from researchclaw.prompts import geoscience as _bank
     else:
         from researchclaw.prompts import ml as _bank
     stages = _bank.STAGES

@@ -155,6 +155,8 @@ def _prompt_bank_domain_from_config(config: object) -> str:
         profile_id = ""
     if profile_id in _HEP_PROMPT_BANK_IDS:
         return "hep_ph"
+    if profile_id in _GEOSCIENCE_PROMPT_BANK_IDS:
+        return "geoscience"
     if profile_id:
         return "ml"
 
@@ -188,3 +190,9 @@ def _prompt_bank_domain_from_config(config: object) -> str:
     if coarse_id in _HEP_PROMPT_BANK_IDS:
         return "hep_ph"
     return "ml"
+
+# Profiles that should run on the geoscience bank rather than the ML default.
+_GEOSCIENCE_PROMPT_BANK_IDS = frozenset({
+    "geoscience_prospectivity",
+    "geoscience_geochemistry",
+})
