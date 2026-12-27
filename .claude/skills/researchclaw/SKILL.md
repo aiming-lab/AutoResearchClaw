@@ -36,15 +36,23 @@ Activate this skill when the user:
 **Option A: CLI (recommended)**
 
 ```bash
-researchclaw run --topic "Your research topic here" --auto-approve
+researchclaw run --topic "Your research topic here" --mode gate-only
 ```
+
+The recommended mode keeps the user in control at the review gates:
+- Stage 5 (LITERATURE_SCREEN): review the screened sources.
+- Stage 9 (EXPERIMENT_DESIGN): review the experiment design before execution.
+- Stage 20 (QUALITY_GATE): review the quality assessment before final export.
+
+Show the relevant artifacts and wait for the user to approve or reject each gate. Do not interpret a general research request as approval to skip these reviews. Explicitly selecting gate-only mode also avoids inheriting a full-auto project configuration.
 
 Options:
 - `--topic` / `-t`: Override the research topic from config
 - `--config` / `-c`: Config file path (default: `config.yaml`)
 - `--output` / `-o`: Output directory (default: `artifacts/rc-YYYYMMDD-HHMMSS-HASH/`)
 - `--from-stage`: Resume from a specific stage (e.g., `PAPER_OUTLINE`)
-- `--auto-approve`: Auto-approve gate stages (5, 9, 20) without human input
+- `--mode gate-only`: Pause for human review at the gate stages (recommended).
+- `--auto-approve`: Skip gate reviews; use only if the user explicitly requests unattended execution and authorizes bypassing all of the listed review gates. Do not use it to override a rejection. If chosen, omit `--mode gate-only`.
 
 **Option B: Python API**
 
@@ -60,7 +68,8 @@ results = execute_pipeline(
     run_id="research-001",
     config=config,
     adapters=AdapterBundle(),
-    auto_approve_gates=True,
+    auto_approve_gates=False,
+    stop_on_gate=True,
 )
 
 # Check results
@@ -68,7 +77,11 @@ for r in results:
     print(f"Stage {r.stage.name}: {r.status.value}")
 ```
 
-**Option C: Iterative Pipeline (multi-round improvement)**
+The Python example stops at a blocked gate. Inspect the stage result and artifacts, obtain the user’s decision, and resume using the supported approval workflow. Do not skip over a blocked or rejected stage.
+
+**Option C: Iterative Pipeline (explicit opt-in to unattended gate approval)**
+
+The iterative API does not expose the single-run `stop_on_gate` option. Use the gate-review CLI or Python API above if the user has not explicitly authorized unattended gate approval and repeated experiment/paper iterations.
 
 ```python
 from researchclaw.pipeline.runner import execute_iterative_pipeline
@@ -78,6 +91,7 @@ results = execute_iterative_pipeline(
     run_id="research-001",
     config=config,
     adapters=AdapterBundle(),
+    auto_approve_gates=True,  # Only after explicit user authorization as described above
     max_iterations=3,
     convergence_rounds=2,
 )
@@ -121,7 +135,7 @@ artifacts/<run-id>/
 - **Config validation error**: Run `researchclaw validate --config config.yaml`
 - **LLM connection failure**: Check `llm.base_url` and API key
 - **Sandbox execution failure**: Verify `experiment.sandbox.python_path` exists and has numpy installed
-- **Gate rejection**: Use `--auto-approve` or manually approve at stages 5, 9, 20
+- **Gate blocked or rejected**: Show the stage artifacts and the rejection reason, address the user’s concerns, and wait for their approval before resuming. Do not switch to automatic approval to bypass the decision.
 
 ## Tools Required
 
