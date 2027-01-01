@@ -23,6 +23,9 @@ PROVIDER_PRESETS = {
     "atlascloud": {
         "base_url": "https://api.atlascloud.ai/v1",
     },
+    "infron": {
+        "base_url": "https://llm.onerouter.pro/v1",
+    },
     "anthropic": {
         "base_url": "https://api.anthropic.com",
         "adapter": "anthropic",
@@ -66,6 +69,7 @@ def create_llm_client(config: RCConfig) -> LLMClient | ACPClient:
     - ``"openrouter"`` → :class:`LLMClient` with OpenRouter base URL
     - ``"openai"`` → :class:`LLMClient` with OpenAI base URL
     - ``"deepseek"`` → :class:`LLMClient` with DeepSeek base URL
+    - ``"infron"`` → :class:`LLMClient` with the Infron gateway URL
     - ``"atlascloud"`` → :class:`LLMClient` with Atlas Cloud base URL
     - ``"novita"`` → :class:`LLMClient` with Novita AI base URL
     - ``"minimax"`` → :class:`LLMClient` with MiniMax base URL
