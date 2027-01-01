@@ -62,6 +62,14 @@ llm:
   # primary_model: "deepseek-ai/deepseek-v4-pro"
   # fallback_models:
   #   - "deepseek-ai/deepseek-v4-flash"
+  # --- Infron (keep the vendor prefix in both model IDs) ---
+  # https://infron.ai/docs/frameworks-and-integrations/openai-sdk
+  # provider: "infron"
+  # base_url: "https://llm.onerouter.pro/v1"
+  # api_key_env: "INFRON_API_KEY"
+  # primary_model: "openai/gpt-4.1-mini"
+  # fallback_models:
+  #   - "openai/gpt-4o-mini"
   # --- Ollama (local) example ---
   # provider: "ollama"
   # base_url: "http://localhost:11434/v1"
